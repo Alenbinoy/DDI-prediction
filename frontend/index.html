@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="system">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Drug interaction predictor</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bench: #f3f6f8;
+    --plate: #ffffff;
+    --plate-ink: #15252b;
+    --ink: #15252b;
+    --muted: #52666d;
+    --rule: #d3dde1;
+    --action: #147d74;
+    --action-ink: #ffffff;
+    --focus: #0b6bcb;
+    --grid: #e9eff1;
+    --field-bg: #ffffff;
+    --field-border: #aebdc3;
+    --meter-track: #d3dde1;
+    --meter-fill: #147d74;
+    --meter-secondary: #5b7b87;
+    --warn-bg: #fff3d6;
+    --warn-ink: #5c3d00;
+    --err-bg: #fde8e7;
+    --err-ink: #7a1f1d;
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif;
+    --sans: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bench: #000000;
+    --plate: #0d0f10;
+    --plate-ink: #f1f5f6;
+    --ink: #f1f5f6;
+    --muted: #aab9be;
+    --rule: #343a3d;
+    --action: #68d6c3;
+    --action-ink: #00110e;
+    --focus: #8bc7ff;
+    --grid: #202729;
+    --field-bg: #101314;
+    --field-border: #454e51;
+    --meter-track: #343a3d;
+    --meter-fill: #68d6c3;
+    --meter-secondary: #7f9ca3;
+    --warn-bg: #30250e;
+    --warn-ink: #f2d89a;
+    --err-bg: #351a19;
+    --err-ink: #ffc9c6;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root[data-theme="system"] {
+      color-scheme: dark;
+      --bench: #000000;
+      --plate: #0d0f10;
+      --plate-ink: #f1f5f6;
+      --ink: #f1f5f6;
+      --muted: #aab9be;
+      --rule: #343a3d;
+      --action: #68d6c3;
+      --action-ink: #00110e;
+      --focus: #8bc7ff;
+      --grid: #202729;
+      --field-bg: #101314;
+      --field-border: #454e51;
+      --meter-track: #343a3d;
+      --meter-fill: #68d6c3;
+      --meter-secondary: #7f9ca3;
+      --warn-bg: #30250e;
+      --warn-ink: #f2d89a;
+      --err-bg: #351a19;
+      --err-ink: #ffc9c6;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bench);
+    color: var(--ink);
+    font: 16px/1.5 var(--sans);
+    transition: background-color 0.25s ease, color 0.25s ease;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 28px 20px 56px; }
+
+  .topbar { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
+  .theme-control { display: grid; gap: 4px; min-width: 150px; color: var(--muted); font-size: 0.82rem; }
+  .theme-control select {
+    font: inherit; padding: 7px 10px; border: 1px solid var(--rule);
+    border-radius: 7px; background: var(--plate); color: var(--ink);
+  }
+  header h1 {
+    font: 600 clamp(1.7rem, 3.4vw, 2.3rem)/1.15 var(--serif);
+    letter-spacing: -0.01em;
+    margin: 0 0 6px;
+  }
+  header p { margin: 0; color: var(--muted); max-width: 62ch; }
+
+  .banner {
+    margin: 18px 0 0;
+    padding: 10px 14px;
+    border-radius: 6px;
+    background: var(--warn-bg);
+    color: var(--warn-ink);
+    font-size: 0.93rem;
+  }
+  .banner[hidden] { display: none; }
+
+  /* The bench: two specimen plates and the link between them */
+  form.bench {
+    margin-top: 26px;
+    display: grid;
+    grid-template-columns: 1fr 64px 1fr;
+    align-items: stretch;
+    gap: 0;
+  }
+  .plate {
+    background: var(--plate);
+    color: var(--plate-ink);
+    border-radius: 10px;
+    border: 1px solid var(--rule);
+    padding: 14px 16px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
+  }
+  .plate .shape {
+    height: 190px;
+    display: grid;
+    place-items: center;
+    border-radius: 6px;
+    background:
+      linear-gradient(var(--grid) 1px, transparent 1px) 0 0 / 100% 24px,
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px) 0 0 / 24px 100%;
+    overflow: hidden;
+  }
+  .plate .shape svg { max-width: 100%; max-height: 100%; height: auto; }
+  .plate .shape svg.fresh { animation: settle 0.35s ease-out; }
+  .plate .ghost { width: 96px; height: 96px; opacity: 0.35; }
+  .plate label { font-weight: 600; font-size: 0.95rem; }
+  .plate input {
+    width: 100%;
+    font: inherit;
+    padding: 10px 12px;
+    border: 1px solid var(--field-border);
+    border-radius: 6px;
+    background: var(--field-bg);
+    color: var(--plate-ink);
+  }
+  .plate .caption {
+    margin: 0;
+    min-height: 1.4em;
+    font-size: 0.85rem;
+    color: var(--muted);
+    overflow-wrap: anywhere;
+  }
+  .link {
+    display: grid;
+    place-items: center;
+    color: var(--muted);
+  }
+  .link svg { width: 44px; height: 44px; }
+
+  .actions {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px 16px;
+    margin-top: 16px;
+  }
+  button.primary {
+    font: 600 1rem var(--sans);
+    padding: 12px 22px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--action);
+    color: var(--action-ink);
+    cursor: pointer;
+    transition: transform 0.18s ease, filter 0.18s ease;
+  }
+  button.primary:hover:not(:disabled) { transform: translateY(-2px); filter: brightness(1.08); }
+  button.primary[disabled] { opacity: 0.55; cursor: progress; }
+  .examples { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; color: var(--muted); font-size: 0.92rem; }
+  .example-group { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; }
+  .example-group-label { flex-basis: 100%; font-weight: 600; }
+  button.chip {
+    font: inherit;
+    font-size: 0.9rem;
+    padding: 5px 11px;
+    border-radius: 999px;
+    border: 1px solid var(--rule);
+    background: transparent;
+    color: var(--ink);
+    cursor: pointer;
+  }
+  button.chip.concern { border-color: #a86a00; }
+  button.chip:hover { border-color: var(--ink); }
+  button.chip { transition: transform 0.18s ease, background-color 0.18s ease; }
+  button.chip:hover { transform: translateY(-1px); background: color-mix(in srgb, var(--action) 8%, transparent); }
+  input:focus-visible, select:focus-visible, button:focus-visible, summary:focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+  }
+
+  .error {
+    margin-top: 16px;
+    padding: 12px 14px;
+    border-radius: 6px;
+    background: var(--err-bg);
+    color: var(--err-ink);
+  }
+  .error[hidden] { display: none; }
+
+  /* Result */
+  #result[hidden] { display: none; }
+  #result { margin-top: 34px; }
+  .verdict {
+    background: var(--plate);
+    color: var(--plate-ink);
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    padding: 22px 24px 24px;
+  }
+  .verdict h2 { margin: 0 0 4px; font: 600 1rem var(--sans); color: var(--muted); }
+  .verdict .sentence {
+    margin: 0 0 18px;
+    font: 500 clamp(1.3rem, 2.8vw, 1.8rem)/1.3 var(--serif);
+    max-width: 34em;
+  }
+  .gauges { display: grid; grid-template-columns: 1fr auto; gap: 14px 28px; align-items: end; }
+  .meter-label { display: flex; justify-content: space-between; font-size: 0.9rem; color: var(--muted); margin-bottom: 6px; }
+  .meter { height: 10px; border-radius: 999px; background: var(--meter-track); overflow: hidden; }
+  .meter > span { display: block; height: 100%; background: var(--meter-fill); border-radius: 999px; transition: width 0.55s cubic-bezier(.2,.8,.2,1); }
+  .risk { text-align: right; }
+  .risk .badge {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 999px;
+    font-weight: 600;
+    font-size: 0.92rem;
+    border: 2px solid currentColor;
+  }
+  .badge.low { color: #2b7a4b; }
+  .badge.moderate { color: #a86a00; }
+  .badge.high { color: #b3312f; }
+  .risk small { display: block; color: var(--muted); margin-top: 4px; }
+  .confidence-note { display: block; margin-top: 6px; color: var(--muted); font-size: 0.88rem; }
+
+  .more { margin-top: 22px; display: grid; grid-template-columns: 1fr; gap: 14px; }
+  .panel {
+    background: var(--plate);
+    color: var(--plate-ink);
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    padding: 16px 20px;
+  }
+  .panel h3 { margin: 0 0 10px; font: 600 1.05rem var(--serif); }
+  ol.top { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+  ol.top li .row { display: flex; justify-content: space-between; gap: 16px; font-size: 0.93rem; }
+  ol.top li .row span:first-child { overflow-wrap: anywhere; }
+  ol.top li .row span:last-child { font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+  ol.top .meter { height: 6px; margin-top: 5px; }
+  ol.top .meter > span { background: var(--meter-secondary); }
+  details.panel summary { cursor: pointer; font: 600 1.05rem var(--serif); }
+  details.panel[open] summary { margin-bottom: 12px; }
+  .reverse-sentence { margin: 0 0 8px; font-family: var(--serif); font-size: 1.1rem; }
+  .reverse-meta { margin: 0; color: var(--muted); font-size: 0.9rem; }
+
+  .toolbar { margin-top: 14px; display: flex; gap: 10px; flex-wrap: wrap; }
+  button.quiet {
+    font: inherit; font-size: 0.92rem;
+    padding: 8px 14px; border-radius: 8px;
+    background: transparent; color: var(--ink);
+    border: 1px solid var(--rule); cursor: pointer;
+  }
+  button.quiet:hover { border-color: var(--ink); }
+
+  footer { margin-top: 38px; color: var(--muted); font-size: 0.9rem; }
+  footer h2 { font: 600 1.05rem var(--serif); color: var(--ink); margin: 0 0 8px; }
+  footer dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 18px; margin: 0 0 14px; }
+  footer dt { color: var(--muted); }
+  footer dd { margin: 0; color: var(--ink); }
+  footer p { max-width: 72ch; margin: 0; }
+
+  @keyframes settle { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
+  @keyframes reveal { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+  .result-reveal { animation: reveal 0.4s ease-out both; }
+  .panel, .verdict, .plate { transition: background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease, transform 0.2s ease; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
+  }
+  @media (max-width: 720px) {
+    .topbar { flex-direction: column; }
+    .theme-control { min-width: 100%; }
+    form.bench { grid-template-columns: 1fr; }
+    .link { height: 44px; }
+    .link svg { transform: rotate(90deg); }
+    .gauges { grid-template-columns: 1fr; }
+    .risk { text-align: left; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="topbar">
+    <div>
+    <h1>Drug interaction predictor</h1>
+    <p>Enter two drugs to see research-model estimates in both directions. Order matters: the first drug acts on the second.</p>
+    <div id="demoBanner" class="banner" hidden>This is the demo model, trained on synthetic data. Its predictions have no medical meaning. Run <code>python main.py train</code> to train on real DrugBank data.</div>
+    </div>
+    <label class="theme-control" for="themeSelect">Appearance
+      <select id="themeSelect" aria-label="Choose appearance">
+        <option value="system">System</option>
+        <option value="light">White mode</option>
+        <option value="dark">Black mode</option>
+      </select>
+    </label>
+  </header>
+
+  <form id="pairForm" class="bench" autocomplete="off" novalidate>
+    <section class="plate" aria-label="Drug A">
+      <div class="shape" id="shapeA"><svg class="ghost" viewBox="0 0 100 100" aria-hidden="true"><polygon points="50,8 87,29 87,71 50,92 13,71 13,29" fill="none" stroke="currentColor" stroke-width="3"/></svg></div>
+      <label for="drugA">First drug (acts on the second)</label>
+      <input id="drugA" name="drugA" list="drugList" placeholder="e.g. warfarin" maxlength="300" required>
+      <p class="caption" id="capA"></p>
+    </section>
+
+    <div class="link" aria-hidden="true">
+      <svg viewBox="0 0 44 44" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M6 15h30M30 9l6 6-6 6"/><path d="M38 29H8M14 23l-6 6 6 6"/>
+      </svg>
+    </div>
+
+    <section class="plate" aria-label="Drug B">
+      <div class="shape" id="shapeB"><svg class="ghost" viewBox="0 0 100 100" aria-hidden="true"><polygon points="50,8 87,29 87,71 50,92 13,71 13,29" fill="none" stroke="currentColor" stroke-width="3"/></svg></div>
+      <label for="drugB">Second drug</label>
+      <input id="drugB" name="drugB" list="drugList" placeholder="e.g. aspirin" maxlength="300" required>
+      <p class="caption" id="capB"></p>
+    </section>
+
+    <div class="actions">
+      <button type="submit" class="primary" id="goBtn">Check interaction</button>
+      <div class="examples" id="examples">
+        <div class="example-group">
+          <span class="example-group-label">Try a pair</span>
+          <button type="button" class="chip" data-a="warfarin" data-b="aspirin">warfarin and aspirin</button>
+          <button type="button" class="chip" data-a="fluoxetine" data-b="ibuprofen">fluoxetine and ibuprofen</button>
+          <button type="button" class="chip" data-a="diazepam" data-b="omeprazole">diazepam and omeprazole</button>
+        </div>
+        <div class="example-group">
+          <span class="example-group-label">Higher-concern examples to review (not ranked)</span>
+          <button type="button" class="chip concern" data-a="warfarin" data-b="ibuprofen">warfarin and ibuprofen</button>
+          <button type="button" class="chip concern" data-a="warfarin" data-b="fluoxetine">warfarin and fluoxetine</button>
+          <button type="button" class="chip concern" data-a="clopidogrel" data-b="omeprazole">clopidogrel and omeprazole</button>
+          <button type="button" class="chip concern" data-a="aspirin" data-b="ibuprofen">aspirin and ibuprofen</button>
+        </div>
+        <small>Examples are illustrative, not an exhaustive clinical ranking. Predictions—especially from the synthetic demo model—are not medical advice.</small>
+      </div>
+    </div>
+  </form>
+  <datalist id="drugList"></datalist>
+
+  <div id="error" class="error" role="alert" hidden></div>
+
+  <section id="result" aria-live="polite" hidden>
+    <div class="verdict">
+      <h2 id="verdictTitle">Most likely interaction</h2>
+      <p class="sentence" id="sentence"></p>
+      <div class="gauges">
+        <div>
+          <div class="meter-label"><span>Model confidence (not certainty)</span><span id="confText"></span></div>
+          <div class="meter" role="img" id="confMeter" aria-label="Model confidence"><span id="confBar" style="width:0"></span></div>
+          <small class="confidence-note" id="uncertaintyText"></small>
+        </div>
+        <div class="risk">
+          <span class="badge" id="riskBadge"></span>
+          <small>Keyword hint, not clinical advice</small>
+        </div>
+      </div>
+    </div>
+
+    <div class="more">
+      <div class="panel">
+        <h3>Other likely interaction types</h3>
+        <ol class="top" id="topList"></ol>
+      </div>
+      <details class="panel">
+        <summary id="reverseTitle">Reverse order</summary>
+        <p class="reverse-sentence" id="reverseSentence"></p>
+        <p class="reverse-meta" id="reverseMeta"></p>
+      </details>
+    </div>
+
+    <div class="toolbar">
+      <button type="button" class="quiet" id="csvBtn">Download result as CSV</button>
+    </div>
+  </section>
+
+  <footer>
+    <h2>About this model</h2>
+    <dl id="modelInfo"><dt>Status</dt><dd>Loading model details...</dd></dl>
+    <p>This is a student research project. Predictions use molecular features and can be wrong. Never use them to decide on medication; ask a doctor or pharmacist.</p>
+  </footer>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var $ = function (id) { return document.getElementById(id); };
+  var lastResult = null;
+  var themeSelect = $("themeSelect");
+
+  function applyTheme(theme) {
+    document.documentElement.dataset.theme = theme;
+    themeSelect.value = theme;
+  }
+
+  try {
+    var savedTheme = localStorage.getItem("ddi-theme");
+    applyTheme(["system", "light", "dark"].indexOf(savedTheme) >= 0 ? savedTheme : "system");
+  } catch (e) {
+    applyTheme("system");
+  }
+  themeSelect.addEventListener("change", function () {
+    applyTheme(themeSelect.value);
+    try { localStorage.setItem("ddi-theme", themeSelect.value); } catch (e) { /* Theme still applies for this page. */ }
+  });
+
+  function pct(x) { return (x * 100).toFixed(x < 0.01 && x > 0 ? 2 : 1) + "%"; }
+  function riskLabel(r) { return r === "high" ? "Higher concern" : r === "moderate" ? "Moderate concern" : "Lower concern"; }
+
+  function showError(msg) {
+    var box = $("error");
+    box.textContent = msg;
+    box.hidden = !msg;
+  }
+
+  function setPlate(shapeId, capId, drug) {
+    var shape = $(shapeId);
+    if (drug.svg) {
+      shape.innerHTML = drug.svg;
+      var svg = shape.querySelector("svg");
+      if (svg) {
+        svg.removeAttribute("width"); svg.removeAttribute("height");
+        svg.setAttribute("class", "fresh");
+        svg.setAttribute("role", "img");
+        svg.setAttribute("aria-label", "Structure of " + drug.name);
+      }
+    }
+    $(capId).textContent = drug.name + " (from " + drug.source + ")";
+  }
+
+  function render(data) {
+    lastResult = data;
+    setPlate("shapeA", "capA", data.drug_a);
+    setPlate("shapeB", "capB", data.drug_b);
+    var f = data.forward, r = data.reverse;
+    $("verdictTitle").textContent = data.drug_a.name + " and " + data.drug_b.name + ": most likely interaction";
+    $("sentence").textContent = f.abstain
+      ? "The model is uncertain. Its leading guess is: " + f.text
+      : f.text;
+    $("confText").textContent = pct(f.confidence);
+    $("confBar").style.width = Math.max(1, f.confidence * 100) + "%";
+    $("confMeter").setAttribute("aria-label", "Model confidence " + pct(f.confidence));
+    $("uncertaintyText").textContent = f.abstain
+      ? "Low confidence — this is an abstention, not a dependable prediction."
+      : f.confidence_level.charAt(0).toUpperCase() + f.confidence_level.slice(1) + " confidence; verify with a clinician.";
+    var badge = $("riskBadge");
+    badge.textContent = riskLabel(f.risk);
+    badge.className = "badge " + f.risk;
+
+    var list = $("topList");
+    list.textContent = "";
+    f.top.forEach(function (t) {
+      var li = document.createElement("li");
+      var row = document.createElement("div"); row.className = "row";
+      var a = document.createElement("span"); a.textContent = t.text;
+      var b = document.createElement("span"); b.textContent = pct(t.probability);
+      row.appendChild(a); row.appendChild(b);
+      var meter = document.createElement("div"); meter.className = "meter";
+      var fill = document.createElement("span"); fill.style.width = Math.max(1, t.probability * 100) + "%";
+      meter.appendChild(fill);
+      li.appendChild(row); li.appendChild(meter);
+      list.appendChild(li);
+    });
+
+    $("reverseTitle").textContent = "Reverse order: " + data.drug_b.name + " acts on " + data.drug_a.name;
+    $("reverseSentence").textContent = r.text;
+    $("reverseMeta").textContent = "Confidence " + pct(r.confidence) + ". "
+      + (r.abstain ? "Model abstains because confidence is low. " : riskLabel(r.risk) + " (keyword hint).");
+
+    $("result").hidden = false;
+    $("result").classList.remove("result-reveal");
+    void $("result").offsetWidth;
+    $("result").classList.add("result-reveal");
+    $("result").scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+  }
+
+  function csvCell(v) { return '"' + String(v).replace(/"/g, '""') + '"'; }
+  function downloadCsv() {
+    if (!lastResult) return;
+    var d = lastResult, rows = [["direction", "drug_a", "drug_b", "rank", "interaction_type", "probability", "risk_hint", "confidence_level", "abstain"]];
+    [["A_to_B", d.forward, d.drug_a.name, d.drug_b.name], ["B_to_A", d.reverse, d.drug_b.name, d.drug_a.name]].forEach(function (x) {
+      x[1].top.forEach(function (t, i) {
+        rows.push([x[0], x[2], x[3], i + 1, t.text, t.probability.toFixed(6), x[1].risk, x[1].confidence_level, x[1].abstain]);
+      });
+    });
+    var text = rows.map(function (r) { return r.map(csvCell).join(","); }).join("\r\n");
+    var blob = new Blob([text], { type: "text/csv;charset=utf-8" });
+    var url = URL.createObjectURL(blob);
+    var link = document.createElement("a");
+    link.href = url; link.download = "ddi_prediction.csv";
+    document.body.appendChild(link); link.click(); document.body.removeChild(link);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
+  async function predict(ev) {
+    if (ev) ev.preventDefault();
+    var a = $("drugA").value.trim(), b = $("drugB").value.trim();
+    showError("");
+    if (!a || !b) { showError("Enter a drug name or SMILES in both boxes."); return; }
+    var btn = $("goBtn");
+    btn.disabled = true; btn.textContent = "Checking...";
+    try {
+      var resp = await fetch("/api/predict", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ drug_a: a, drug_b: b })
+      });
+      var data = await resp.json().catch(function () { return {}; });
+      if (!resp.ok) { showError(data.error || ("The server returned an error (" + resp.status + ").")); return; }
+      render(data);
+    } catch (e) {
+      showError("Could not reach the server. Is `python main.py serve` still running?");
+    } finally {
+      btn.disabled = false; btn.textContent = "Check interaction";
+    }
+  }
+
+  function row(dl, k, v) {
+    var dt = document.createElement("dt"); dt.textContent = k;
+    var dd = document.createElement("dd"); dd.textContent = v;
+    dl.appendChild(dt); dl.appendChild(dd);
+  }
+
+  async function loadInfo() {
+    var dl = $("modelInfo");
+    try {
+      var info = await (await fetch("/api/info")).json();
+      dl.textContent = "";
+      var m = info.metrics || {};
+      var modelNames = {
+        mlp: "Neural network (MLP)",
+        logreg: "Logistic regression",
+        randomforest: "Random Forest",
+        xgboost: "XGBoost"
+      };
+      row(dl, "Trained on", info.source || "unknown");
+      row(dl, "Model", (modelNames[info.model_kind] || info.model_kind || "Unknown") + " on " + (info.features || "Morgan") + " features");
+      if (info.n_pairs) row(dl, "Data", info.n_pairs.toLocaleString() + " drug pairs, " + info.n_drugs.toLocaleString() + " drugs, " + info.n_classes + " interaction types");
+      if (typeof m.accuracy === "number") row(dl, "Test accuracy", pct(m.accuracy) + " (top 5: " + pct(m.top5_accuracy) + ")");
+      if (typeof m.macro_f1 === "number") row(dl, "Test macro F1", m.macro_f1.toFixed(3) + " (primary class-balanced metric)");
+      if (typeof m.macro_auroc === "number") row(dl, "Macro AUROC", m.macro_auroc.toFixed(3));
+      if (info.split) row(dl, "Test split", info.split === "drug" ? "Unseen drugs" : info.split === "scaffold" ? "Unseen Bemis–Murcko scaffolds" : "Random canonical pairs");
+      var summary = info.repeated_seed_summary || {};
+      if (summary.macro_f1) row(dl, "Repeated-seed macro F1", summary.macro_f1.mean.toFixed(3) + " ± " + summary.macro_f1.std.toFixed(3));
+      if (info.trained_at) row(dl, "Trained", info.trained_at);
+      $("demoBanner").hidden = !info.demo;
+    } catch (e) {
+      dl.textContent = "";
+      row(dl, "Status", "Could not load model details.");
+    }
+  }
+
+  async function loadDrugs() {
+    try {
+      var data = await (await fetch("/api/drugs")).json();
+      var list = $("drugList");
+      (data.drugs || []).forEach(function (name) {
+        var o = document.createElement("option"); o.value = name; list.appendChild(o);
+      });
+    } catch (e) { /* suggestions are optional */ }
+  }
+
+  $("pairForm").addEventListener("submit", predict);
+  $("csvBtn").addEventListener("click", downloadCsv);
+  $("examples").addEventListener("click", function (ev) {
+    var chip = ev.target.closest("button.chip");
+    if (!chip) return;
+    $("drugA").value = chip.dataset.a;
+    $("drugB").value = chip.dataset.b;
+    predict();
+  });
+  loadInfo();
+  loadDrugs();
+})();
+</script>
+</body>
+</html>

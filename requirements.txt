@@ -1,0 +1,17 @@
+# DDI Prediction - Python libraries
+# Install with:  pip install -r requirements.txt
+#
+# Tested with Python 3.12 on:
+#   numpy 2.5, pandas 3.0, scipy 1.18, scikit-learn 1.9, rdkit 2026.9, flask 3.1, joblib 1.6, requests 2.34
+# The minimum versions below are conservative lower bounds (older releases are untested).
+# If you ever see a version-related error, run:  pip install -U -r requirements.txt
+
+numpy>=1.23
+pandas>=1.5
+scipy>=1.9
+scikit-learn>=1.2
+rdkit>=2022.9.1
+flask>=2.2
+joblib>=1.2
+requests>=2.28
+matplotlib>=3.7
